@@ -37,17 +37,18 @@ export function initFirebase(): FirebaseServices {
   }
 }
 
-export async function ensureAnonymousUser(auth: Auth | null): Promise<string> {
+export async function ensureAnonymousUser(auth: Auth | null): Promise<{ uid: string; authError?: string }> {
   const fallbackId =
     "local_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
-  if (!auth) return fallbackId;
+  if (!auth) return { uid: fallbackId, authError: "Auth not initialized" };
 
   try {
-    if (auth.currentUser) return auth.currentUser.uid;
+    if (auth.currentUser) return { uid: auth.currentUser.uid };
     const cred = await signInAnonymously(auth);
-    return cred.user.uid;
+    return { uid: cred.user.uid };
   } catch (err) {
-    console.warn("Anonymous auth unavailable, using fallback ID:", err);
-    return fallbackId;
+    const code = (err as { code?: string })?.code || String(err);
+    console.error("Anonymous auth failed:", code, err);
+    return { uid: fallbackId, authError: code };
   }
 }

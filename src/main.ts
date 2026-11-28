@@ -161,11 +161,15 @@ async function handleJoin(): Promise<void> {
   btnEnter.textContent = "Entering Mohalla...";
 
   const firebase = initFirebase();
-  const [uid] = await Promise.all([
+  const [authResult] = await Promise.all([
     ensureAnonymousUser(firebase.auth),
     avatarReadyPromise
   ]);
-  myId = uid;
+  myId = authResult.uid;
+
+  if (authResult.authError) {
+    setConnectionBadge("offline", `Auth: ${authResult.authError}`);
+  }
 
   const angle = Math.random() * Math.PI * 2;
   const spawnX = Math.cos(angle) * 6.5;
