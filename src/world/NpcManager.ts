@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { AmbientAudio } from "../audio/AmbientAudio";
+import type { AmbientAudio, SoundKey } from "../audio/AmbientAudio";
 import type { CollisionWorld } from "./Collision";
 
-type NpcKind = "cow" | "buffalo" | "dog" | "goat" | "monkey" | "rooster" | "vendor" | "chase_couple" | "chase_police";
+type NpcKind = "cow" | "buffalo" | "dog" | "cat" | "goat" | "monkey" | "rooster" | "vendor" | "chase_couple" | "chase_police";
 
 interface WaypointNpc {
   kind: NpcKind;
@@ -320,6 +320,50 @@ function buildProceduralRooster(): { group: THREE.Group; limbs: THREE.Object3D[]
     pivot.position.set(lx, 0.2, 0);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.04), beakMat);
     leg.position.y = -0.1;
+    pivot.add(leg);
+    group.add(pivot);
+    limbs.push(pivot);
+  });
+
+  return { group, limbs };
+}
+
+function buildProceduralCat(): { group: THREE.Group; limbs: THREE.Object3D[] } {
+  const group = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.85 });
+  const earMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.48), furMat);
+  body.position.y = 0.28;
+  body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.22), furMat);
+  head.position.set(0, 0.42, 0.28);
+  group.add(head);
+
+  [-0.07, 0.07].forEach((ex) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.1, 4), earMat);
+    ear.position.set(ex, 0.56, 0.27);
+    group.add(ear);
+  });
+
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.05), furMat);
+  tail.position.set(0, 0.44, -0.26);
+  tail.rotation.x = -0.35;
+  group.add(tail);
+
+  const limbs: THREE.Object3D[] = [];
+  [
+    [-0.08, 0.16],
+    [0.08, 0.16],
+    [-0.08, -0.16],
+    [0.08, -0.16]
+  ].forEach(([lx, lz]) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(lx, 0.18, lz);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.06), furMat);
+    leg.position.y = -0.09;
     pivot.add(leg);
     group.add(pivot);
     limbs.push(pivot);
@@ -780,6 +824,26 @@ export class NpcManager {
       chargeCooldownUntil: 0
     });
 
+    // 8b. Mohalla Cat near Desi Dairy / Chowk
+    const cat = buildProceduralCat();
+    scene.add(cat.group);
+    this.npcs.push({
+      kind: "cat",
+      group: cat.group,
+      limbs: cat.limbs,
+      waypoints: [
+        [-11, 14],
+        [-16, 14],
+        [-16, 11],
+        [-11, 11]
+      ],
+      speed: 1.5,
+      phaseOffset: 3,
+      radius: 0.45,
+      aggressive: false,
+      chargeCooldownUntil: 0
+    });
+
     // 9. Sabziwala with Aaloo Thela (wide main Gali lanes)
     const vendor = buildAalooThelaVendor();
     scene.add(vendor.group);
@@ -1218,6 +1282,17 @@ export class NpcManager {
       attackedBy: null
     };
 
+    const soundVols: Record<SoundKey, number> = {
+      cow: 0,
+      dog: 0,
+      cat: 0,
+      goat: 0,
+      monkey: 0,
+      rooster: 0,
+      sabji_wala: 0
+    };
+    const HEAR_RADIUS = 7.5;
+
     // 1. Update Roaming Animals & Sabziwala
     for (const npc of this.npcs) {
       const pts = npc.waypoints;
@@ -1318,14 +1393,16 @@ export class NpcManager {
         }
       }
 
-      // Proximity animal voices only (audible within 18m)
-      const vol = Math.max(0, 1 - pDist / 18);
-      if (vol > 0.08) {
-        if (npc.kind === "cow" || npc.kind === "buffalo") audio.playCowMoo(vol);
-        else if (npc.kind === "dog") audio.playDogBark(vol);
-        else if (npc.kind === "goat") audio.playGoatBleat(vol);
-        else if (npc.kind === "monkey") audio.playMonkeyChatter(vol);
-        else if (npc.kind === "rooster") audio.playRoosterCrow(vol);
+      // Proximity audio (audible only within 7.5m, fades out when walking away)
+      if (pDist < HEAR_RADIUS) {
+        const vol = Math.pow(1 - pDist / HEAR_RADIUS, 1.5);
+        if ((npc.kind === "cow" || npc.kind === "buffalo") && vol > soundVols.cow) soundVols.cow = vol;
+        else if (npc.kind === "dog" && vol > soundVols.dog) soundVols.dog = vol;
+        else if (npc.kind === "cat" && vol > soundVols.cat) soundVols.cat = vol;
+        else if (npc.kind === "goat" && vol > soundVols.goat) soundVols.goat = vol;
+        else if (npc.kind === "monkey" && vol > soundVols.monkey) soundVols.monkey = vol;
+        else if (npc.kind === "rooster" && vol > soundVols.rooster) soundVols.rooster = vol;
+        else if (npc.kind === "vendor" && vol > soundVols.sabji_wala) soundVols.sabji_wala = vol;
       }
 
       // Solid body push-out (prevents walking inside animals or cart)
@@ -1344,20 +1421,28 @@ export class NpcManager {
           result.knockbackZ += nz * 7.5;
           if (npc.kind === "dog") {
             result.attackedBy = "Kutta peeche pad gaya!";
-            audio.playDogBark(1.0);
+            audio.playBurst("dog", 0.9);
           } else if (npc.kind === "monkey") {
             result.attackedBy = "Bandar ne chashma chheen liya!";
-            audio.playMonkeyChatter(1.0);
+            audio.playBurst("monkey", 0.9);
           } else if (npc.kind === "buffalo") {
             result.attackedBy = "Bhains ne dhakka maar diya!";
-            audio.playCowMoo(1.0);
+            audio.playBurst("cow", 0.9);
           } else {
             result.attackedBy = "Cow ne takkar maar di!";
-            audio.playCowMoo(1.0);
+            audio.playBurst("cow", 0.9);
           }
         }
       }
     }
+
+    audio.updateSound("cow", soundVols.cow, 3500);
+    audio.updateSound("dog", soundVols.dog, 2800);
+    audio.updateSound("cat", soundVols.cat, 3200);
+    audio.updateSound("goat", soundVols.goat, 3500);
+    audio.updateSound("monkey", soundVols.monkey, 3000);
+    audio.updateSound("rooster", soundVols.rooster, 4500);
+    audio.updateSound("sabji_wala", soundVols.sabji_wala, 4000);
 
     // 2. Update Neighbour Garbage Fight
     this.fightTimer += dt;

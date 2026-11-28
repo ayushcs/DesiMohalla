@@ -1,11 +1,32 @@
+export type SoundKey = "cow" | "cat" | "dog" | "goat" | "monkey" | "rooster" | "sabji_wala";
+
+const SOUND_URLS: Record<SoundKey, string> = {
+  cow: "./sounds/cow.ogg",
+  cat: "./sounds/cat.ogg",
+  dog: "./sounds/dog.ogg",
+  goat: "./sounds/goat.ogg",
+  monkey: "./sounds/monkey.ogg",
+  rooster: "./sounds/rooster.ogg",
+  sabji_wala: "./sounds/sabji_wala.mpeg"
+};
+
+interface ActiveSound {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  stopping: boolean;
+}
+
 /**
- * Natural Web Audio formant synthesis for animal voices.
- * Respects Speaker toggle and proximity distance.
+ * Proximity-gated Web Audio buffer player for Mohalla animal & vendor sounds.
+ * Preloads audio files once and smoothly fades out when the player walks away.
  */
 export class AmbientAudio {
   private ctx: AudioContext | null = null;
   private enabled = true;
-  private lastPlayed = new Map<string, number>();
+  private buffers = new Map<SoundKey, AudioBuffer>();
+  private loading = new Set<SoundKey>();
+  private active = new Map<SoundKey, ActiveSound>();
+  private cooldownUntil = new Map<SoundKey, number>();
 
   unlock(): void {
     if (!this.ctx) {
@@ -17,188 +38,110 @@ export class AmbientAudio {
     if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
+    this.preloadAll();
+  }
+
+  private preloadAll(): void {
+    if (!this.ctx) return;
+    (Object.keys(SOUND_URLS) as SoundKey[]).forEach((key) => {
+      if (this.buffers.has(key) || this.loading.has(key)) return;
+      this.loading.add(key);
+      fetch(SOUND_URLS[key])
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("fetch failed"))))
+        .then((arr) => this.ctx!.decodeAudioData(arr))
+        .then((buf) => {
+          this.buffers.set(key, buf);
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.loading.delete(key);
+        });
+    });
   }
 
   setEnabled(on: boolean): void {
     this.enabled = on;
+    if (!on) {
+      this.stopAll();
+    }
   }
 
-  private canPlay(key: string, cooldownMs: number): boolean {
-    if (!this.enabled) return false;
-    const now = performance.now();
-    const prev = this.lastPlayed.get(key) ?? 0;
-    if (now - prev < cooldownMs) return false;
-    this.lastPlayed.set(key, now);
-    return true;
+  private stopAll(): void {
+    for (const [key, entry] of this.active.entries()) {
+      this.stopEntry(key, entry);
+    }
   }
 
-  /** Warm dual-formant cow/buffalo moo with natural breath envelope */
-  playCowMoo(volume: number): void {
-    if (volume <= 0.05 || !this.canPlay("cow", 6500)) return;
-    this.unlock();
-    if (!this.ctx) return;
-
+  private stopEntry(key: SoundKey, entry: ActiveSound): void {
+    if (entry.stopping || !this.ctx) return;
+    entry.stopping = true;
     const now = this.ctx.currentTime;
-    const osc1 = this.ctx.createOscillator();
-    const osc2 = this.ctx.createOscillator();
-    osc1.type = "sawtooth";
-    osc2.type = "triangle";
+    try {
+      entry.gain.gain.cancelScheduledValues(now);
+      entry.gain.gain.setValueAtTime(entry.gain.gain.value, now);
+      entry.gain.gain.linearRampToValueAtTime(0.0001, now + 0.12);
+      entry.source.stop(now + 0.14);
+    } catch {
+      this.active.delete(key);
+    }
+  }
 
-    osc1.frequency.setValueAtTime(118, now);
-    osc1.frequency.linearRampToValueAtTime(132, now + 0.25);
-    osc1.frequency.linearRampToValueAtTime(98, now + 1.05);
+  /**
+   * Called each frame with the highest proximity volume [0..1] for a sound key.
+   * Starts playback when near (volume > 0.03) and fades out immediately when out of range.
+   */
+  updateSound(key: SoundKey, volume: number, cooldownMs = 3200): void {
+    if (!this.enabled || volume <= 0.03) {
+      const existing = this.active.get(key);
+      if (existing) {
+        this.stopEntry(key, existing);
+      }
+      return;
+    }
 
-    osc2.frequency.setValueAtTime(236, now);
-    osc2.frequency.linearRampToValueAtTime(196, now + 1.05);
+    if (!this.ctx || this.ctx.state !== "running") return;
 
-    const formant = this.ctx.createBiquadFilter();
-    formant.type = "bandpass";
-    formant.frequency.setValueAtTime(340, now);
-    formant.frequency.linearRampToValueAtTime(260, now + 1.0);
-    formant.Q.value = 2.2;
+    const maxGain = key === "sabji_wala" ? 0.55 : 0.65;
+    const targetGain = Math.min(1, Math.max(0, volume)) * maxGain;
 
+    const existing = this.active.get(key);
+    if (existing && !existing.stopping) {
+      existing.gain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.08);
+      return;
+    }
+
+    const nowMs = performance.now();
+    if (nowMs < (this.cooldownUntil.get(key) ?? 0)) return;
+
+    const buffer = this.buffers.get(key);
+    if (!buffer) return;
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.18 * volume, now + 0.18);
-    gain.gain.linearRampToValueAtTime(0.14 * volume, now + 0.65);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
+    gain.gain.setValueAtTime(targetGain, this.ctx.currentTime);
 
-    osc1.connect(formant);
-    osc2.connect(formant);
-    formant.connect(gain);
+    source.connect(gain);
     gain.connect(this.ctx.destination);
 
-    osc1.start(now);
-    osc2.start(now);
-    osc1.stop(now + 1.15);
-    osc2.stop(now + 1.15);
+    const entry: ActiveSound = { source, gain, stopping: false };
+    this.active.set(key, entry);
+
+    source.onended = () => {
+      if (this.active.get(key) === entry) {
+        this.active.delete(key);
+        this.cooldownUntil.set(key, performance.now() + cooldownMs);
+      }
+    };
+
+    source.start();
   }
 
-  /** Short percussive dog bark with chesty low-pass burst */
-  playDogBark(volume: number): void {
-    if (volume <= 0.05 || !this.canPlay("dog", 4200)) return;
-    this.unlock();
-    if (!this.ctx) return;
-
-    [0, 0.24].forEach((offset) => {
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime + offset;
-      const osc = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const gain = this.ctx.createGain();
-
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(290, now);
-      osc.frequency.exponentialRampToValueAtTime(135, now + 0.13);
-
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(900, now);
-      filter.frequency.exponentialRampToValueAtTime(320, now + 0.14);
-
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.2 * volume, now + 0.018);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.17);
-    });
-  }
-
-  /** Nasal vibrato goat bleat */
-  playGoatBleat(volume: number): void {
-    if (volume <= 0.05 || !this.canPlay("goat", 6500)) return;
-    this.unlock();
-    if (!this.ctx) return;
-
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const lfo = this.ctx.createOscillator();
-    const lfoGain = this.ctx.createGain();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-
-    osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(310, now);
-    lfo.frequency.value = 22;
-    lfoGain.gain.value = 32;
-    lfo.connect(lfoGain);
-    lfoGain.connect(osc.frequency);
-
-    filter.type = "bandpass";
-    filter.frequency.value = 720;
-    filter.Q.value = 3.0;
-
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.11 * volume, now + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    lfo.start(now);
-    osc.stop(now + 0.55);
-    lfo.stop(now + 0.55);
-  }
-
-  playMonkeyChatter(volume: number): void {
-    if (volume <= 0.05 || !this.canPlay("monkey", 5000)) return;
-    this.unlock();
-    if (!this.ctx) return;
-
-    [0, 0.13, 0.27].forEach((offset, i) => {
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime + offset;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(580 + i * 80, now);
-      osc.frequency.exponentialRampToValueAtTime(920, now + 0.07);
-
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.09 * volume, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.11);
-    });
-  }
-
-  playRoosterCrow(volume: number): void {
-    if (volume <= 0.05 || !this.canPlay("rooster", 8000)) return;
-    this.unlock();
-    if (!this.ctx) return;
-
-    const notes = [
-      { t: 0, f1: 520, f2: 640, dur: 0.14 },
-      { t: 0.17, f1: 600, f2: 740, dur: 0.14 },
-      { t: 0.34, f1: 720, f2: 490, dur: 0.36 }
-    ];
-    notes.forEach((n) => {
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime + n.t;
-      const osc = this.ctx.createOscillator();
-      const filter = this.ctx.createBiquadFilter();
-      const gain = this.ctx.createGain();
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(n.f1, now);
-      osc.frequency.linearRampToValueAtTime(n.f2, now + n.dur);
-      filter.type = "bandpass";
-      filter.frequency.value = 1100;
-      filter.Q.value = 1.8;
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.1 * volume, now + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + n.dur);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + n.dur + 0.02);
-    });
+  /** Plays a one-shot sound on animal collision/charge if not already playing. */
+  playBurst(key: SoundKey, volume = 0.85): void {
+    if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+    if (this.active.has(key)) return;
+    this.cooldownUntil.set(key, 0);
+    this.updateSound(key, volume, 2500);
   }
 }
