@@ -11,7 +11,10 @@
         "voiceSignal": {
           "$toUid": {
             ".read": "auth != null && auth.uid === $toUid",
-            ".write": "auth != null && (auth.uid === $toUid || !data.exists())"
+            ".write": "auth != null && auth.uid === $toUid",
+            "$msgId": {
+              ".write": "auth != null && (auth.uid === $toUid || !data.exists())"
+            }
           }
         }
       }

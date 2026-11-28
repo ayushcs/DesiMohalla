@@ -33,6 +33,8 @@ const btnMic = document.getElementById("btn-mic") as HTMLButtonElement;
 const btnDayNight = document.getElementById("btn-day-night") as HTMLButtonElement;
 const btnFullscreen = document.getElementById("btn-fullscreen") as HTMLButtonElement;
 const btnExit = document.getElementById("btn-exit") as HTMLButtonElement;
+const minimapCanvas = document.getElementById("minimap") as HTMLCanvasElement;
+const minimapCtx = minimapCanvas.getContext("2d")!;
 
 const chatForm = document.getElementById("chat-form") as HTMLFormElement;
 const chatInput = document.getElementById("chat-input") as HTMLInputElement;
@@ -148,34 +150,37 @@ btnDayNight.addEventListener("click", () => {
   btnDayNight.textContent = nextNight ? "☀️ Day" : "🌙 Night";
 });
 
-// Fullscreen Toggle (mobile & desktop)
+// Fullscreen Toggle (works on Android/Desktop native fullscreen + iOS pseudo-fullscreen)
 function getFullscreenElement(): Element | null {
   const doc = document as Document & { webkitFullscreenElement?: Element | null };
   return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
 }
 
+const docEl = document.documentElement as HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void>;
+};
+const canNativeFullscreen = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+
 function updateFullscreenButton(): void {
-  const isFs = Boolean(getFullscreenElement());
+  const isFs = Boolean(getFullscreenElement()) || document.body.classList.contains("pseudo-fullscreen");
   btnFullscreen.classList.toggle("active", isFs);
   btnFullscreen.textContent = isFs ? "⛶ Exit Full" : "⛶ Full";
 }
 
-const docEl = document.documentElement as HTMLElement & {
-  webkitRequestFullscreen?: () => Promise<void>;
-};
-const canFullscreen = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
-if (!canFullscreen) {
-  btnFullscreen.style.display = "none";
-}
-
 btnFullscreen.addEventListener("click", () => {
   const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> };
-  if (getFullscreenElement()) {
-    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    else doc.webkitExitFullscreen?.();
+  if (canNativeFullscreen) {
+    if (getFullscreenElement()) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else doc.webkitExitFullscreen?.();
+    } else {
+      if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+      else docEl.webkitRequestFullscreen?.();
+    }
   } else {
-    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
-    else docEl.webkitRequestFullscreen?.();
+    document.body.classList.toggle("pseudo-fullscreen");
+    window.scrollTo(0, 1);
+    updateFullscreenButton();
   }
 });
 
@@ -271,6 +276,7 @@ async function handleJoin(): Promise<void> {
       const remote = new PlayerEntity(id, data, false, scene, labelsLayer);
       players.set(id, remote);
       updateOnlineCount();
+      voiceChat?.connectToPeer(id);
     },
     onRemoteUpdate: (id, data) => {
       const remote = players.get(id);
@@ -351,6 +357,60 @@ btnMic.addEventListener("click", async () => {
     localPlayer?.showChatBubble("Mic blocked! Allow mic in browser.", Date.now());
   }
 });
+
+// Pre-rendered static minimap background
+const MINIMAP_SIZE = minimapCanvas.width;
+const MINIMAP_WORLD_HALF = 64;
+const minimapBg = document.createElement("canvas");
+minimapBg.width = MINIMAP_SIZE;
+minimapBg.height = MINIMAP_SIZE;
+(() => {
+  const bgCtx = minimapBg.getContext("2d")!;
+  const half = MINIMAP_SIZE / 2;
+  const roadW = (11 / (MINIMAP_WORLD_HALF * 2)) * MINIMAP_SIZE;
+  bgCtx.fillStyle = "#1e293b";
+  bgCtx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+  // Roads
+  bgCtx.fillStyle = "#475569";
+  bgCtx.fillRect(0, half - roadW / 2, MINIMAP_SIZE, roadW);
+  bgCtx.fillRect(half - roadW / 2, 0, roadW, MINIMAP_SIZE);
+  // Chowk circle
+  bgCtx.fillStyle = "#92400e";
+  bgCtx.beginPath();
+  bgCtx.arc(half, half, (13.5 / (MINIMAP_WORLD_HALF * 2)) * MINIMAP_SIZE, 0, Math.PI * 2);
+  bgCtx.fill();
+})();
+
+function drawMinimapPointer(x: number, z: number, rotY: number, color: string, size: number): void {
+  const mx = ((x + MINIMAP_WORLD_HALF) / (MINIMAP_WORLD_HALF * 2)) * MINIMAP_SIZE;
+  const my = ((z + MINIMAP_WORLD_HALF) / (MINIMAP_WORLD_HALF * 2)) * MINIMAP_SIZE;
+  const fx = Math.sin(rotY);
+  const fy = Math.cos(rotY);
+  const px = -fy;
+  const py = fx;
+
+  minimapCtx.fillStyle = color;
+  minimapCtx.beginPath();
+  minimapCtx.moveTo(mx + fx * size * 1.4, my + fy * size * 1.4);
+  minimapCtx.lineTo(mx - fx * size * 0.8 + px * size * 0.85, my - fy * size * 0.8 + py * size * 0.85);
+  minimapCtx.lineTo(mx - fx * size * 0.4, my - fy * size * 0.4);
+  minimapCtx.lineTo(mx - fx * size * 0.8 - px * size * 0.85, my - fy * size * 0.8 - py * size * 0.85);
+  minimapCtx.closePath();
+  minimapCtx.fill();
+}
+
+function updateMinimap(): void {
+  minimapCtx.drawImage(minimapBg, 0, 0);
+  players.forEach((entity) => {
+    if (entity.isLocal) return;
+    const p = entity.rig.mesh.position;
+    drawMinimapPointer(p.x, p.z, entity.rig.mesh.rotation.y, "#ef4444", 4.5);
+  });
+  if (localPlayer) {
+    const p = localPlayer.rig.mesh.position;
+    drawMinimapPointer(p.x, p.z, localPlayer.rig.mesh.rotation.y, "#ffffff", 5.2);
+  }
+}
 
 // Pre-allocated vectors for zero GC pressure
 const clock = new THREE.Clock();
@@ -473,6 +533,7 @@ function animate(): void {
     });
 
     voiceChat?.updateProximity(localPlayer, players);
+    updateMinimap();
   }
 
   renderer.render(scene, camera);

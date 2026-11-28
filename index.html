@@ -77,12 +77,15 @@
     <!-- In-Game HUD -->
     <div id="hud" class="hud hidden">
       <div class="hud-top">
-        <div class="hud-left">
-          <div id="connection-status" class="pill offline">
-            <span class="dot"></span>
-            <span id="status-text">Solo Mode</span>
+        <div class="hud-left-col">
+          <div class="hud-left">
+            <div id="connection-status" class="pill offline">
+              <span class="dot"></span>
+              <span id="status-text">Solo Mode</span>
+            </div>
+            <div class="pill">👥 <span id="online-count">1</span></div>
           </div>
-          <div class="pill">👥 <span id="online-count">1</span></div>
+          <canvas id="minimap" class="minimap" width="112" height="112"></canvas>
         </div>
 
         <div class="hud-right">
