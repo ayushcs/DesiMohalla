@@ -592,38 +592,18 @@ export function buildMohallaWorld(
   poster2.position.set(-24.9, 2.4, -20);
   scene.add(poster2);
 
-  // Funny @mr_devil_aking Photo Posters placed across the Mohalla
-  const devilPosterConfigs: {
+  // Funny @mr_devil_aking Photo Posters & Laapata Billboards across the Mohalla
+  interface PosterSpec {
     headline: string;
     line1: string;
     line2: string;
+    line3?: string;
     bg: string;
     accent: string;
-  }[] = [
-    {
-      headline: "MOHALLA KA ASLI HERO!",
-      line1: "Follow @mr_devil_aking",
-      line2: "on Insta (warna chai band!)",
-      bg: "#fef08a",
-      accent: "#b91c1c"
-    },
-    {
-      headline: "SHARMA JI KA BETA? NAHI!",
-      line1: "Follow @mr_devil_aking",
-      line2: "on Instagram for VIP swag!",
-      bg: "#dbeafe",
-      accent: "#1d4ed8"
-    },
-    {
-      headline: "FREE KI ADVICE CHAHIYE?",
-      line1: "Follow @mr_devil_aking",
-      line2: "on Insta — 100% Desi Vibes!",
-      bg: "#fce7f3",
-      accent: "#be185d"
-    }
-  ];
+    isLaapata?: boolean;
+  }
 
-  const devilPosterMats = devilPosterConfigs.map((cfg) => {
+  function makeDevilPosterMaterial(cfg: PosterSpec) {
     const canvas = document.createElement("canvas");
     canvas.width = 512;
     canvas.height = 256;
@@ -634,58 +614,254 @@ export function buildMohallaWorld(
     ctx.lineWidth = 10;
     ctx.strokeRect(6, 6, 500, 244);
 
-    ctx.fillStyle = cfg.accent;
-    ctx.font = "bold 24px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(cfg.headline, 352, 62);
+    if (cfg.isLaapata) {
+      ctx.fillStyle = cfg.accent;
+      ctx.fillRect(198, 18, 294, 42);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 23px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(cfg.headline, 345, 47);
+    } else {
+      ctx.fillStyle = cfg.accent;
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(cfg.headline, 348, 56);
+    }
+
     ctx.fillStyle = "#0f172a";
-    ctx.font = "bold 25px system-ui, sans-serif";
-    ctx.fillText(cfg.line1, 352, 128);
-    ctx.font = "600 20px system-ui, sans-serif";
-    ctx.fillText(cfg.line2, 352, 174);
+    ctx.font = "bold 23px system-ui, sans-serif";
+    ctx.fillText(cfg.line1, 348, cfg.isLaapata ? 96 : 118);
+    ctx.font = "600 19px system-ui, sans-serif";
+    ctx.fillText(cfg.line2, 348, cfg.isLaapata ? 134 : 162);
+    if (cfg.line3) {
+      ctx.fillStyle = cfg.accent;
+      ctx.font = "bold 18px system-ui, sans-serif";
+      ctx.fillText(cfg.line3, 348, cfg.isLaapata ? 204 : 206);
+    }
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return { tex, ctx, canvas, cfg, mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }) };
+    return {
+      tex,
+      ctx,
+      cfg,
+      mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, side: THREE.DoubleSide })
+    };
+  }
+
+  const wallPosterSpots: {
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    spec: PosterSpec;
+  }[] = [
+    {
+      x: -15.15,
+      y: 2.3,
+      z: -20.0,
+      rotY: Math.PI / 2,
+      spec: {
+        headline: "MOHALLA KA ASLI HERO!",
+        line1: "Follow @mr_devil_aking",
+        line2: "on Insta (warna chai band!)",
+        bg: "#fef08a",
+        accent: "#b91c1c"
+      }
+    },
+    {
+      x: 14.9,
+      y: 2.5,
+      z: -21.0,
+      rotY: -Math.PI / 2,
+      spec: {
+        headline: "SHARMA JI KA BETA? NAHI!",
+        line1: "Follow @mr_devil_aking",
+        line2: "on Instagram for VIP swag!",
+        bg: "#dbeafe",
+        accent: "#1d4ed8"
+      }
+    },
+    {
+      x: -13.4,
+      y: 2.4,
+      z: 18.0,
+      rotY: Math.PI / 2,
+      spec: {
+        headline: "FREE KI ADVICE CHAHIYE?",
+        line1: "Follow @mr_devil_aking",
+        line2: "on Insta — 100% Desi Vibes!",
+        bg: "#fce7f3",
+        accent: "#be185d"
+      }
+    },
+    {
+      x: 15.15,
+      y: 2.4,
+      z: 20.0,
+      rotY: -Math.PI / 2,
+      spec: {
+        headline: "WIFI PASSWORD CHAHIYE?",
+        line1: "Pehle @mr_devil_aking ko",
+        line2: "Insta pe follow karo! 😂",
+        bg: "#dcfce7",
+        accent: "#15803d"
+      }
+    },
+    {
+      x: 12.0,
+      y: 1.15,
+      z: -62.45,
+      rotY: 0,
+      spec: {
+        headline: "CHUGLI AUNTY BREAKING NEWS",
+        line1: "@mr_devil_aking ka swag",
+        line2: "sabse tez! Follow on Insta!",
+        bg: "#ffedd5",
+        accent: "#c2410c"
+      }
+    },
+    {
+      x: -12.0,
+      y: 1.15,
+      z: 62.45,
+      rotY: Math.PI,
+      spec: {
+        headline: "AAJ KA SU-VICHAR:",
+        line1: "Follow @mr_devil_aking",
+        line2: "warna bhains peeche padegi!",
+        bg: "#f3e8ff",
+        accent: "#7e22ce"
+      }
+    },
+    {
+      x: -62.45,
+      y: 1.15,
+      z: 12.0,
+      rotY: Math.PI / 2,
+      spec: {
+        headline: "AALOO ₹20/KG, SWAG FREE!",
+        line1: "Insta: @mr_devil_aking",
+        line2: "Follow karo warna kachra phekunga!",
+        bg: "#fef9c3",
+        accent: "#854d0e"
+      }
+    },
+    {
+      x: 62.45,
+      y: 1.15,
+      z: -12.0,
+      rotY: -Math.PI / 2,
+      spec: {
+        headline: "PARK MEIN POLICE AAYI!",
+        line1: "Bhaago aur @mr_devil_aking",
+        line2: "ko Insta pe follow karo!",
+        bg: "#e0f2fe",
+        accent: "#0369a1"
+      }
+    }
+  ];
+
+  const billboardSpots: {
+    x: number;
+    z: number;
+    rotY: number;
+    spec: PosterSpec;
+  }[] = [
+    {
+      x: 11.5,
+      z: 7.5,
+      rotY: -Math.PI / 4,
+      spec: {
+        headline: "LAAPATA! (MISSING)",
+        line1: "Naam: @mr_devil_aking",
+        line2: "Chai Tapri pe udhaar maangte dikhe!",
+        line3: "Inaam: 1 Cutting Chai + Follow!",
+        bg: "#fef2f2",
+        accent: "#dc2626",
+        isLaapata: true
+      }
+    },
+    {
+      x: -24.0,
+      z: -6.8,
+      rotY: 0,
+      spec: {
+        headline: "LAAPATA! DHOONDH KE LAO!",
+        line1: "Insta: @mr_devil_aking",
+        line2: "Bina WiFi ke ghar se bhaag gaye!",
+        line3: "Inaam: 2 Samosa (extra chutney)",
+        bg: "#fffbeb",
+        accent: "#b45309",
+        isLaapata: true
+      }
+    },
+    {
+      x: 7.2,
+      z: 26.0,
+      rotY: -Math.PI / 2,
+      spec: {
+        headline: "SAVDHAAN! LAAPATA HERO!",
+        line1: "@mr_devil_aking (Insta)",
+        line2: "Bandar ne chashma chheen liya!",
+        line3: "Follow karo warna gobar milega!",
+        bg: "#fef2f2",
+        accent: "#991b1b",
+        isLaapata: true
+      }
+    }
+  ];
+
+  const allPosterEntries: ReturnType<typeof makeDevilPosterMaterial>[] = [];
+  const devilPosterGeo = new THREE.PlaneGeometry(3.2, 1.6);
+
+  wallPosterSpots.forEach((spot) => {
+    const entry = makeDevilPosterMaterial(spot.spec);
+    allPosterEntries.push(entry);
+    const mesh = new THREE.Mesh(devilPosterGeo, entry.mat);
+    mesh.position.set(spot.x, spot.y, spot.z);
+    mesh.rotation.y = spot.rotY;
+    scene.add(mesh);
+  });
+
+  const billboardGeo = new THREE.BoxGeometry(4.2, 2.1, 0.14);
+  billboardSpots.forEach((spot) => {
+    const entry = makeDevilPosterMaterial(spot.spec);
+    allPosterEntries.push(entry);
+    const bbGroup = new THREE.Group();
+    const board = new THREE.Mesh(billboardGeo, entry.mat);
+    board.position.y = 2.85;
+    board.castShadow = true;
+    bbGroup.add(board);
+
+    [-1.5, 1.5].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 7), poleMat);
+      post.position.set(px, 1.4, 0);
+      bbGroup.add(post);
+    });
+
+    bbGroup.position.set(spot.x, 0, spot.z);
+    bbGroup.rotation.y = spot.rotY;
+    scene.add(bbGroup);
+    collision.addBox(spot.x, spot.z, 1.2, 1.2, 3.8, 0);
   });
 
   const devilImg = new Image();
   devilImg.src = "./images/devil_aking.jpg";
   devilImg.onload = () => {
-    devilPosterMats.forEach(({ tex, ctx, cfg }) => {
+    allPosterEntries.forEach(({ tex, ctx, cfg }) => {
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(22, 24, 172, 208, 14);
+      ctx.roundRect(20, 22, 166, 212, 14);
       ctx.clip();
-      ctx.drawImage(devilImg, 22, 24, 172, 208);
+      ctx.drawImage(devilImg, 20, 22, 166, 212);
       ctx.restore();
       ctx.strokeStyle = cfg.accent;
       ctx.lineWidth = 5;
-      ctx.strokeRect(22, 24, 172, 208);
+      ctx.strokeRect(20, 22, 166, 212);
       tex.needsUpdate = true;
     });
   };
-
-  const devilPosterSpots: { x: number; y: number; z: number; rotY: number; matIdx: number }[] = [
-    // Inner Mohalla buildings
-    { x: -15.15, y: 2.3, z: -20.0, rotY: Math.PI / 2, matIdx: 0 }, // Sharma Kirana East wall
-    { x: 14.9, y: 2.5, z: -21.0, rotY: -Math.PI / 2, matIdx: 1 }, // Gupta Niwas West wall
-    { x: -13.4, y: 2.4, z: 18.0, rotY: Math.PI / 2, matIdx: 2 }, // Desi Dairy East wall
-    { x: 15.15, y: 2.4, z: 20.0, rotY: -Math.PI / 2, matIdx: 0 }, // Rangila Bazaar West wall
-    // Compound boundary walls along main galis
-    { x: 12.0, y: 1.15, z: -62.45, rotY: 0, matIdx: 1 },
-    { x: -12.0, y: 1.15, z: 62.45, rotY: Math.PI, matIdx: 2 },
-    { x: -62.45, y: 1.15, z: 12.0, rotY: Math.PI / 2, matIdx: 0 },
-    { x: 62.45, y: 1.15, z: -12.0, rotY: -Math.PI / 2, matIdx: 1 }
-  ];
-
-  const devilPosterGeo = new THREE.PlaneGeometry(3.2, 1.6);
-  devilPosterSpots.forEach((spot) => {
-    const mesh = new THREE.Mesh(devilPosterGeo, devilPosterMats[spot.matIdx].mat);
-    mesh.position.set(spot.x, spot.y, spot.z);
-    mesh.rotation.y = spot.rotY;
-    scene.add(mesh);
-  });
 
   // Load Static .glb Props (tracked in propsReady for the loading screen)
   const propLoader = new GLTFLoader();

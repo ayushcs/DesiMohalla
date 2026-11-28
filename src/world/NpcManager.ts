@@ -1293,7 +1293,8 @@ export class NpcManager {
       fart: 0,
       yeah_boy: 0,
       police_beat: 0,
-      couple_run: 0
+      couple_run: 0,
+      animal_hit: 0
     };
     const HEAR_RADIUS = 7.5;
 
@@ -1426,18 +1427,15 @@ export class NpcManager {
           npc.chargeCooldownUntil = syncedNowMs + 5000;
           result.knockbackX += nx * 7.5;
           result.knockbackZ += nz * 7.5;
+          audio.playBurst("animal_hit", 0.95);
           if (npc.kind === "dog") {
             result.attackedBy = "Kutta peeche pad gaya!";
-            audio.playBurst("dog", 0.9);
           } else if (npc.kind === "monkey") {
             result.attackedBy = "Bandar ne chashma chheen liya!";
-            audio.playBurst("monkey", 0.9);
           } else if (npc.kind === "buffalo") {
             result.attackedBy = "Bhains ne dhakka maar diya!";
-            audio.playBurst("cow", 0.9);
           } else {
             result.attackedBy = "Cow ne takkar maar di!";
-            audio.playBurst("cow", 0.9);
           }
         }
       }

@@ -9,7 +9,8 @@ export type SoundKey =
   | "fart"
   | "yeah_boy"
   | "police_beat"
-  | "couple_run";
+  | "couple_run"
+  | "animal_hit";
 
 const SOUND_URLS: Record<SoundKey, string> = {
   cow: "./sounds/cow.ogg",
@@ -22,7 +23,8 @@ const SOUND_URLS: Record<SoundKey, string> = {
   fart: "./sounds/fart.mp3",
   yeah_boy: "./sounds/yeah_boy.mp3",
   police_beat: "./sounds/police_beat.mp3",
-  couple_run: "./sounds/couple_run.mp3"
+  couple_run: "./sounds/couple_run.mp3",
+  animal_hit: "./sounds/animal_hit.mp3"
 };
 const AMBIENCE_URL = "./sounds/ambience.mp3";
 const AMBIENCE_GAIN = 0.14;
