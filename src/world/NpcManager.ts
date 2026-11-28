@@ -1289,7 +1289,8 @@ export class NpcManager {
       goat: 0,
       monkey: 0,
       rooster: 0,
-      sabji_wala: 0
+      sabji_wala: 0,
+      fart: 0
     };
     const HEAR_RADIUS = 7.5;
 
@@ -1552,6 +1553,7 @@ export class NpcManager {
       ) {
         this.lastSlipAt = syncedNowMs + 4000;
         p.mesh.visible = false;
+        audio.playBurst("fart", 0.9);
         result.attackedBy = "Chhee! Gobar pe pair pad gaya!";
         result.knockbackX += (Math.random() - 0.5) * 4;
         result.knockbackZ += (Math.random() - 0.5) * 4;

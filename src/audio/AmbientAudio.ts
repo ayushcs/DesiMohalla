@@ -1,4 +1,4 @@
-export type SoundKey = "cow" | "cat" | "dog" | "goat" | "monkey" | "rooster" | "sabji_wala";
+export type SoundKey = "cow" | "cat" | "dog" | "goat" | "monkey" | "rooster" | "sabji_wala" | "fart";
 
 const SOUND_URLS: Record<SoundKey, string> = {
   cow: "./sounds/cow.ogg",
@@ -7,8 +7,11 @@ const SOUND_URLS: Record<SoundKey, string> = {
   goat: "./sounds/goat.ogg",
   monkey: "./sounds/monkey.ogg",
   rooster: "./sounds/rooster.ogg",
-  sabji_wala: "./sounds/sabji_wala.mpeg"
+  sabji_wala: "./sounds/sabji_wala.mpeg",
+  fart: "./sounds/fart.mp3"
 };
+const AMBIENCE_URL = "./sounds/ambience.mp3";
+const AMBIENCE_GAIN = 0.14;
 
 interface ActiveSound {
   source: AudioBufferSourceNode;
@@ -27,6 +30,10 @@ export class AmbientAudio {
   private loading = new Set<SoundKey>();
   private active = new Map<SoundKey, ActiveSound>();
   private cooldownUntil = new Map<SoundKey, number>();
+  private ambienceBuffer: AudioBuffer | null = null;
+  private ambienceLoading = false;
+  private ambienceSource: AudioBufferSourceNode | null = null;
+  private ambienceGain: GainNode | null = null;
 
   unlock(): void {
     if (!this.ctx) {
@@ -36,7 +43,11 @@ export class AmbientAudio {
       this.ctx = new Ctx();
     }
     if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
+      this.ctx.resume().then(() => {
+        if (this.enabled) this.startAmbience();
+      }).catch(() => {});
+    } else if (this.enabled) {
+      this.startAmbience();
     }
     this.preloadAll();
   }
@@ -57,12 +68,78 @@ export class AmbientAudio {
           this.loading.delete(key);
         });
     });
+
+    if (!this.ambienceBuffer && !this.ambienceLoading) {
+      this.ambienceLoading = true;
+      fetch(AMBIENCE_URL)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("fetch failed"))))
+        .then((arr) => this.ctx!.decodeAudioData(arr))
+        .then((buf) => {
+          this.ambienceBuffer = buf;
+          if (this.enabled) this.startAmbience();
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.ambienceLoading = false;
+        });
+    }
+  }
+
+  private startAmbience(): void {
+    if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+    if (!this.ambienceBuffer || this.ambienceSource) return;
+
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.ambienceBuffer;
+    source.loop = true;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(AMBIENCE_GAIN, this.ctx.currentTime + 1.2);
+
+    source.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    source.onended = () => {
+      if (this.ambienceSource === source) {
+        this.ambienceSource = null;
+        this.ambienceGain = null;
+      }
+    };
+
+    this.ambienceSource = source;
+    this.ambienceGain = gain;
+    source.start();
+  }
+
+  private stopAmbience(): void {
+    if (!this.ambienceSource || !this.ctx) return;
+    const src = this.ambienceSource;
+    const gain = this.ambienceGain;
+    this.ambienceSource = null;
+    this.ambienceGain = null;
+    try {
+      if (gain) {
+        const now = this.ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+        src.stop(now + 0.28);
+      } else {
+        src.stop();
+      }
+    } catch {
+      // ignore
+    }
   }
 
   setEnabled(on: boolean): void {
     this.enabled = on;
     if (!on) {
       this.stopAll();
+      this.stopAmbience();
+    } else {
+      this.startAmbience();
     }
   }
 
