@@ -31,6 +31,8 @@ const onlineCountEl = document.getElementById("online-count")!;
 const btnSpeaker = document.getElementById("btn-speaker") as HTMLButtonElement;
 const btnMic = document.getElementById("btn-mic") as HTMLButtonElement;
 const btnDayNight = document.getElementById("btn-day-night") as HTMLButtonElement;
+const btnFullscreen = document.getElementById("btn-fullscreen") as HTMLButtonElement;
+const btnExit = document.getElementById("btn-exit") as HTMLButtonElement;
 
 const chatForm = document.getElementById("chat-form") as HTMLFormElement;
 const chatInput = document.getElementById("chat-input") as HTMLInputElement;
@@ -146,6 +148,74 @@ btnDayNight.addEventListener("click", () => {
   btnDayNight.textContent = nextNight ? "☀️ Day" : "🌙 Night";
 });
 
+// Fullscreen Toggle (mobile & desktop)
+function getFullscreenElement(): Element | null {
+  const doc = document as Document & { webkitFullscreenElement?: Element | null };
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+}
+
+function updateFullscreenButton(): void {
+  const isFs = Boolean(getFullscreenElement());
+  btnFullscreen.classList.toggle("active", isFs);
+  btnFullscreen.textContent = isFs ? "⛶ Exit Full" : "⛶ Full";
+}
+
+const docEl = document.documentElement as HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void>;
+};
+const canFullscreen = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+if (!canFullscreen) {
+  btnFullscreen.style.display = "none";
+}
+
+btnFullscreen.addEventListener("click", () => {
+  const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> };
+  if (getFullscreenElement()) {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    else doc.webkitExitFullscreen?.();
+  } else {
+    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+    else docEl.webkitRequestFullscreen?.();
+  }
+});
+
+document.addEventListener("fullscreenchange", updateFullscreenButton);
+document.addEventListener("webkitfullscreenchange", updateFullscreenButton);
+
+// Exit Game back to Join Screen
+function handleExit(): void {
+  hasJoined = false;
+  multiplayer?.disconnect();
+  multiplayer = null;
+  voiceChat?.dispose();
+  voiceChat = null;
+
+  players.forEach((entity) => entity.dispose(scene));
+  players.clear();
+  localPlayer = null;
+  knockbackVelX = 0;
+  knockbackVelZ = 0;
+
+  ambientAudio.setEnabled(false);
+  btnSpeaker.classList.remove("active");
+  btnSpeaker.textContent = "🔊 Speaker Off";
+  btnMic.classList.remove("active");
+  btnMic.textContent = "🎙️ Mic Off";
+  setConnectionBadge("offline", "Solo Mode");
+  updateOnlineCount();
+
+  if (getFullscreenElement() && document.exitFullscreen) {
+    document.exitFullscreen().catch(() => {});
+  }
+
+  hud.classList.add("hidden");
+  joinOverlay.classList.remove("hidden");
+  btnEnter.disabled = false;
+  btnEnter.textContent = "Mohalla Mein Aao";
+}
+
+btnExit.addEventListener("click", handleExit);
+
 // Join Flow
 async function handleJoin(): Promise<void> {
   const name = nameInput.value.trim();
@@ -156,6 +226,9 @@ async function handleJoin(): Promise<void> {
   }
 
   ambientAudio.unlock();
+  ambientAudio.setEnabled(true);
+  btnSpeaker.classList.add("active");
+  btnSpeaker.textContent = "🔊 Speaker On";
   joinError.textContent = "";
   btnEnter.disabled = true;
   btnEnter.textContent = "Entering Mohalla...";

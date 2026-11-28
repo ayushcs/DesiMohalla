@@ -384,6 +384,12 @@ body {
   border-color: #86efac;
 }
 
+.icon-btn.exit-btn {
+  background: rgba(220, 38, 38, 0.82);
+  color: #ffffff;
+  border-color: rgba(254, 202, 202, 0.45);
+}
+
 .hud-bottom {
   display: flex;
   align-items: flex-end;

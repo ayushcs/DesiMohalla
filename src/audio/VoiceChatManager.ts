@@ -51,6 +51,20 @@ export class VoiceChatManager {
     return this.micEnabled;
   }
 
+  dispose(): void {
+    this.micEnabled = false;
+    this.speakerEnabled = false;
+    this.localStream?.getTracks().forEach((t) => t.stop());
+    this.localStream = null;
+    for (const id of Array.from(this.peers.keys())) {
+      this.removePeer(id);
+    }
+    if (this.audioCtx) {
+      this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
+    }
+  }
+
   private ensureAudioContext(): void {
     if (!this.audioCtx) {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

@@ -31,6 +31,7 @@ export class MultiplayerManager {
   private online = false;
   private lastSyncTime = 0;
   private serverTimeOffset = 0;
+  private unsubs: (() => void)[] = [];
 
   constructor(db: Database | null, myId: string, callbacks: MultiplayerCallbacks) {
     this.db = db;
@@ -53,64 +54,90 @@ export class MultiplayerManager {
     }
 
     const db = this.db;
-    onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-      const val = snap.val();
-      if (typeof val === "number") this.serverTimeOffset = val;
-    });
+    this.unsubs.push(
+      onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+        const val = snap.val();
+        if (typeof val === "number") this.serverTimeOffset = val;
+      })
+    );
 
-    onValue(ref(db, ".info/connected"), (snap) => {
-      if (snap.val() === true) {
-        this.online = true;
-        this.callbacks.onStatusChange("online", "Online");
+    this.unsubs.push(
+      onValue(ref(db, ".info/connected"), (snap) => {
+        if (snap.val() === true) {
+          this.online = true;
+          this.callbacks.onStatusChange("online", "Online");
 
-        this.myPlayerRef = ref(db, `rooms/${ROOM_ID}/players/${this.myId}`);
-        onDisconnect(this.myPlayerRef).remove();
-        set(this.myPlayerRef, {
-          name: initialData.name,
-          gender: initialData.gender,
-          color: initialData.color,
-          x: Number(initialData.x.toFixed(2)),
-          y: Number(initialData.y.toFixed(2)),
-          z: Number(initialData.z.toFixed(2)),
-          rotY: Number(initialData.rotY.toFixed(2)),
-          walking: false,
-          chat: "",
-          chatTime: 0,
-          lastSeen: Date.now()
-        }).catch((err) => {
-          console.error("RTDB write error:", err);
-          this.callbacks.onStatusChange("offline", "Check RTDB Rules");
-        });
-      } else {
-        this.online = false;
-        this.callbacks.onStatusChange("offline", "Connecting...");
-      }
-    });
+          this.myPlayerRef = ref(db, `rooms/${ROOM_ID}/players/${this.myId}`);
+          onDisconnect(this.myPlayerRef).remove();
+          set(this.myPlayerRef, {
+            name: initialData.name,
+            gender: initialData.gender,
+            color: initialData.color,
+            x: Number(initialData.x.toFixed(2)),
+            y: Number(initialData.y.toFixed(2)),
+            z: Number(initialData.z.toFixed(2)),
+            rotY: Number(initialData.rotY.toFixed(2)),
+            walking: false,
+            chat: "",
+            chatTime: 0,
+            lastSeen: Date.now()
+          }).catch((err) => {
+            console.error("RTDB write error:", err);
+            this.callbacks.onStatusChange("offline", "Check RTDB Rules");
+          });
+        } else {
+          this.online = false;
+          this.callbacks.onStatusChange("offline", "Connecting...");
+        }
+      })
+    );
 
     const playersRef = ref(db, `rooms/${ROOM_ID}/players`);
-    onChildAdded(playersRef, (snap) => {
-      const id = snap.key;
-      const data = snap.val() as PlayerSyncData | null;
-      if (!id || id === this.myId || !data) return;
-      this.callbacks.onRemoteJoin(id, data);
-    });
+    this.unsubs.push(
+      onChildAdded(playersRef, (snap) => {
+        const id = snap.key;
+        const data = snap.val() as PlayerSyncData | null;
+        if (!id || id === this.myId || !data) return;
+        this.callbacks.onRemoteJoin(id, data);
+      })
+    );
 
-    onChildChanged(playersRef, (snap) => {
-      const id = snap.key;
-      const data = snap.val() as PlayerSyncData | null;
-      if (!id || id === this.myId || !data) return;
-      this.callbacks.onRemoteUpdate(id, data);
-    });
+    this.unsubs.push(
+      onChildChanged(playersRef, (snap) => {
+        const id = snap.key;
+        const data = snap.val() as PlayerSyncData | null;
+        if (!id || id === this.myId || !data) return;
+        this.callbacks.onRemoteUpdate(id, data);
+      })
+    );
 
-    onChildRemoved(playersRef, (snap) => {
-      const id = snap.key;
-      if (!id || id === this.myId) return;
-      this.callbacks.onRemoteLeave(id);
-    });
+    this.unsubs.push(
+      onChildRemoved(playersRef, (snap) => {
+        const id = snap.key;
+        if (!id || id === this.myId) return;
+        this.callbacks.onRemoteLeave(id);
+      })
+    );
 
     window.addEventListener("beforeunload", () => {
       if (this.myPlayerRef) remove(this.myPlayerRef);
     });
+  }
+
+  disconnect(): void {
+    this.online = false;
+    for (const unsub of this.unsubs) {
+      try {
+        unsub();
+      } catch {
+        // ignore
+      }
+    }
+    this.unsubs = [];
+    if (this.myPlayerRef) {
+      remove(this.myPlayerRef).catch(() => {});
+      this.myPlayerRef = null;
+    }
   }
 
   syncState(data: Pick<PlayerSyncData, "x" | "y" | "z" | "rotY" | "walking">, force = false): void {
