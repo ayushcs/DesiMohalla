@@ -863,6 +863,66 @@ export function buildMohallaWorld(
     });
   };
 
+  // Uploaded Mayapuri Welcome & "These Two Guys" Billboards everywhere
+  const texLoader = new THREE.TextureLoader();
+  const bannerUrls = [
+    "./images/banner_mayapuri_1.jpg",
+    "./images/banner_devs.jpg",
+    "./images/banner_mayapuri_2.jpg"
+  ];
+  const bannerMats = bannerUrls.map((url) => {
+    const tex = texLoader.load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5, side: THREE.DoubleSide });
+  });
+
+  const promoBillboardSpots: { x: number; z: number; rotY: number; matIdx: number }[] = [
+    { x: -11.5, z: -7.5, rotY: Math.PI / 4, matIdx: 2 },   // Chowk NW corner (Ayush / DevilAking)
+    { x: 7.5, z: -18.0, rotY: 0, matIdx: 1 },              // North Gali (Designed & Developed by These Two Guys)
+    { x: -7.5, z: 18.0, rotY: Math.PI, matIdx: 0 },        // South Gali (Mayapuri Welcome 1)
+    { x: 22.0, z: 6.8, rotY: Math.PI, matIdx: 1 },         // East Gali (These Two Guys)
+    { x: -22.0, z: 6.8, rotY: Math.PI, matIdx: 2 },        // West Gali (Mayapuri Welcome 2)
+    { x: -7.5, z: -42.0, rotY: Math.PI / 2, matIdx: 0 },   // Far North Gali
+    { x: 7.5, z: 42.0, rotY: -Math.PI / 2, matIdx: 1 },    // Far South Gali
+    { x: -42.0, z: -6.8, rotY: 0, matIdx: 2 },             // Far West Gali
+    { x: 42.0, z: -6.8, rotY: 0, matIdx: 0 }               // Far East Gali
+  ];
+
+  const promoBoardGeo = new THREE.BoxGeometry(4.8, 2.7, 0.16);
+  promoBillboardSpots.forEach((spot) => {
+    const bbGroup = new THREE.Group();
+    const board = new THREE.Mesh(promoBoardGeo, bannerMats[spot.matIdx]);
+    board.position.y = 3.1;
+    board.castShadow = true;
+    bbGroup.add(board);
+
+    [-1.8, 1.8].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 3.0, 7), poleMat);
+      post.position.set(px, 1.5, 0);
+      bbGroup.add(post);
+    });
+
+    bbGroup.position.set(spot.x, 0, spot.z);
+    bbGroup.rotation.y = spot.rotY;
+    scene.add(bbGroup);
+    collision.addBox(spot.x, spot.z, 1.2, 1.2, 4.2, 0);
+  });
+
+  // Mount banners on outer Mohalla building walls as well
+  const wallBannerGeo = new THREE.PlaneGeometry(4.6, 2.6);
+  const wallBannerSpots: { x: number; y: number; z: number; rotY: number; matIdx: number }[] = [
+    { x: -44.0, y: 2.6, z: -15.68, rotY: 0, matIdx: 0 },
+    { x: 44.0, y: 2.6, z: -16.68, rotY: 0, matIdx: 1 },
+    { x: -46.0, y: 2.6, z: 13.68, rotY: Math.PI, matIdx: 2 },
+    { x: 44.0, y: 2.6, z: 15.68, rotY: Math.PI, matIdx: 1 }
+  ];
+  wallBannerSpots.forEach((spot) => {
+    const mesh = new THREE.Mesh(wallBannerGeo, bannerMats[spot.matIdx]);
+    mesh.position.set(spot.x, spot.y, spot.z);
+    mesh.rotation.y = spot.rotY;
+    scene.add(mesh);
+  });
+
   // Load Static .glb Props (tracked in propsReady for the loading screen)
   const propLoader = new GLTFLoader();
   const propPromises: Promise<void>[] = [];
