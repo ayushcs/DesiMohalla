@@ -297,6 +297,10 @@ async function handleJoin(): Promise<void> {
   multiplayer.connect(initialData);
 
   voiceChat = new VoiceChatManager(firebase.db, myId);
+  const speakerOn = voiceChat.toggleSpeaker();
+  ambientAudio.setEnabled(speakerOn);
+  btnSpeaker.classList.toggle("active", speakerOn);
+  btnSpeaker.textContent = speakerOn ? "🔊 Speaker On" : "🔊 Speaker Off";
 
   hasJoined = true;
   joinOverlay.classList.add("hidden");
@@ -322,6 +326,10 @@ chatForm.addEventListener("submit", (e) => {
 });
 
 // Voice & Ambient Speaker HUD Buttons
+[btnSpeaker, btnMic, btnDayNight, btnFullscreen, btnExit].forEach((btn) => {
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+});
+
 btnSpeaker.addEventListener("click", () => {
   ambientAudio.unlock();
   if (!voiceChat) return;
@@ -333,11 +341,15 @@ btnSpeaker.addEventListener("click", () => {
 
 btnMic.addEventListener("click", async () => {
   if (!voiceChat) return;
+  const wasOn = voiceChat.isMicEnabled();
   const remoteIds = Array.from(players.keys()).filter((id) => id !== myId);
   const on = await voiceChat.toggleMic(remoteIds);
   btnMic.classList.toggle("active", on);
   btnMic.textContent = on ? "🎙️ Mic On" : "🎙️ Mic Off";
   localPlayer?.setSpeaking(on);
+  if (!wasOn && !on) {
+    localPlayer?.showChatBubble("Mic blocked! Allow mic in browser.", Date.now());
+  }
 });
 
 // Pre-allocated vectors for zero GC pressure

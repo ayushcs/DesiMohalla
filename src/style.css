@@ -335,6 +335,7 @@ body {
   gap: 6px;
   flex-wrap: wrap;
   pointer-events: auto;
+  touch-action: manipulation;
 }
 
 .pill {
@@ -376,6 +377,8 @@ body {
   font-weight: 600;
   cursor: pointer;
   backdrop-filter: blur(4px);
+  touch-action: manipulation;
+  pointer-events: auto;
 }
 
 .icon-btn.active {
