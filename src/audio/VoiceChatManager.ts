@@ -22,6 +22,8 @@ interface PeerEntry {
   pc: RTCPeerConnection;
   audioEl: HTMLAudioElement;
   pendingCandidates: RTCIceCandidateInit[];
+  makingOffer: boolean;
+  ignoreOffer: boolean;
 }
 
 interface SignalPayload {
@@ -70,7 +72,7 @@ export class VoiceChatManager {
     }
     for (const peer of this.peers.values()) {
       peer.audioEl.muted = !this.speakerEnabled;
-      if (this.speakerEnabled) {
+      if (this.speakerEnabled && peer.audioEl.srcObject) {
         peer.audioEl.play().catch(() => {});
       }
     }
@@ -112,7 +114,7 @@ export class VoiceChatManager {
     }
   }
 
-  /** Called when a new remote player joins while our mic is active. */
+  /** Called when a remote player joins. */
   async connectToPeer(peerId: string): Promise<void> {
     if (!this.micEnabled && !this.speakerEnabled) return;
     this.startSignalingListener();
@@ -134,33 +136,46 @@ export class VoiceChatManager {
       if (!payload || !payload.from || payload.from === this.myId) return;
 
       const peer = await this.ensurePeer(payload.from, false);
-      if (payload.type === "offer" && payload.sdp) {
-        if (peer.pc.signalingState !== "stable") {
-          await Promise.all([
-            peer.pc.setLocalDescription({ type: "rollback" }),
-            peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
-          ]).catch(() => {});
-        } else {
-          await peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
-        }
-        await this.flushCandidates(peer);
-        const answer = await peer.pc.createAnswer();
-        await peer.pc.setLocalDescription(answer);
-        this.sendSignal(payload.from, {
-          from: this.myId,
-          type: "answer",
-          sdp: { type: answer.type, sdp: answer.sdp }
-        });
-      } else if (payload.type === "answer" && payload.sdp) {
-        if (peer.pc.signalingState === "have-local-offer") {
-          await peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+      const polite = this.myId < payload.from;
+
+      try {
+        if (payload.type === "offer" && payload.sdp) {
+          const offerCollision = peer.makingOffer || peer.pc.signalingState !== "stable";
+          peer.ignoreOffer = !polite && offerCollision;
+          if (peer.ignoreOffer) return;
+
+          if (offerCollision) {
+            await Promise.all([
+              peer.pc.setLocalDescription({ type: "rollback" }),
+              peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+            ]);
+          } else {
+            await peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          }
+
           await this.flushCandidates(peer);
+          const answer = await peer.pc.createAnswer();
+          await peer.pc.setLocalDescription(answer);
+          this.sendSignal(payload.from, {
+            from: this.myId,
+            type: "answer",
+            sdp: { type: answer.type, sdp: answer.sdp }
+          });
+        } else if (payload.type === "answer" && payload.sdp) {
+          if (peer.pc.signalingState === "have-local-offer") {
+            await peer.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+            await this.flushCandidates(peer);
+          }
+        } else if (payload.type === "candidate" && payload.candidate) {
+          if (peer.pc.remoteDescription) {
+            await peer.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+          } else {
+            peer.pendingCandidates.push(payload.candidate);
+          }
         }
-      } else if (payload.type === "candidate" && payload.candidate) {
-        if (peer.pc.remoteDescription) {
-          await peer.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
-        } else {
-          peer.pendingCandidates.push(payload.candidate);
+      } catch (err) {
+        if (!peer.ignoreOffer) {
+          console.warn("WebRTC signaling error:", err);
         }
       }
     });
@@ -181,14 +196,23 @@ export class VoiceChatManager {
     });
   }
 
-  private async sendOffer(peerId: string, pc: RTCPeerConnection): Promise<void> {
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    this.sendSignal(peerId, {
-      from: this.myId,
-      type: "offer",
-      sdp: { type: offer.type, sdp: offer.sdp }
-    });
+  private async sendOffer(peerId: string, entry: PeerEntry): Promise<void> {
+    if (entry.makingOffer) return;
+    try {
+      entry.makingOffer = true;
+      const offer = await entry.pc.createOffer();
+      if (entry.pc.signalingState !== "stable") return;
+      await entry.pc.setLocalDescription(offer);
+      this.sendSignal(peerId, {
+        from: this.myId,
+        type: "offer",
+        sdp: { type: offer.type, sdp: offer.sdp }
+      });
+    } catch (err) {
+      console.warn("Offer creation failed:", err);
+    } finally {
+      entry.makingOffer = false;
+    }
   }
 
   private async ensurePeer(peerId: string, initiator: boolean): Promise<PeerEntry> {
@@ -205,7 +229,7 @@ export class VoiceChatManager {
         }
       }
       if (initiator && addedTrack) {
-        await this.sendOffer(peerId, existing.pc);
+        await this.sendOffer(peerId, existing);
       }
       return existing;
     }
@@ -218,7 +242,13 @@ export class VoiceChatManager {
     audioEl.style.display = "none";
     document.body.appendChild(audioEl);
 
-    const entry: PeerEntry = { pc, audioEl, pendingCandidates: [] };
+    const entry: PeerEntry = {
+      pc,
+      audioEl,
+      pendingCandidates: [],
+      makingOffer: false,
+      ignoreOffer: false
+    };
     this.peers.set(peerId, entry);
 
     if (this.localStream) {
@@ -237,6 +267,15 @@ export class VoiceChatManager {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (pc.iceConnectionState === "failed") {
+        pc.restartIce();
+        if (this.micEnabled) {
+          this.sendOffer(peerId, entry);
+        }
+      }
+    };
+
     pc.ontrack = (ev) => {
       const stream = ev.streams[0];
       if (!stream) return;
@@ -248,7 +287,7 @@ export class VoiceChatManager {
     };
 
     if (initiator) {
-      await this.sendOffer(peerId, pc);
+      await this.sendOffer(peerId, entry);
     }
 
     return entry;

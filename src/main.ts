@@ -269,6 +269,12 @@ async function handleJoin(): Promise<void> {
   players.set(myId, localPlayer);
   updateOnlineCount();
 
+  voiceChat = new VoiceChatManager(firebase.db, myId);
+  const speakerOn = voiceChat.toggleSpeaker();
+  ambientAudio.setEnabled(speakerOn);
+  btnSpeaker.classList.toggle("active", speakerOn);
+  btnSpeaker.textContent = speakerOn ? "🔊 Speaker On" : "🔊 Speaker Off";
+
   multiplayer = new MultiplayerManager(firebase.db, myId, {
     onStatusChange: setConnectionBadge,
     onRemoteJoin: (id, data) => {
@@ -301,12 +307,6 @@ async function handleJoin(): Promise<void> {
     }
   });
   multiplayer.connect(initialData);
-
-  voiceChat = new VoiceChatManager(firebase.db, myId);
-  const speakerOn = voiceChat.toggleSpeaker();
-  ambientAudio.setEnabled(speakerOn);
-  btnSpeaker.classList.toggle("active", speakerOn);
-  btnSpeaker.textContent = speakerOn ? "🔊 Speaker On" : "🔊 Speaker Off";
 
   hasJoined = true;
   joinOverlay.classList.add("hidden");
