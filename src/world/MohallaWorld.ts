@@ -592,6 +592,101 @@ export function buildMohallaWorld(
   poster2.position.set(-24.9, 2.4, -20);
   scene.add(poster2);
 
+  // Funny @mr_devil_aking Photo Posters placed across the Mohalla
+  const devilPosterConfigs: {
+    headline: string;
+    line1: string;
+    line2: string;
+    bg: string;
+    accent: string;
+  }[] = [
+    {
+      headline: "MOHALLA KA ASLI HERO!",
+      line1: "Follow @mr_devil_aking",
+      line2: "on Insta (warna chai band!)",
+      bg: "#fef08a",
+      accent: "#b91c1c"
+    },
+    {
+      headline: "SHARMA JI KA BETA? NAHI!",
+      line1: "Follow @mr_devil_aking",
+      line2: "on Instagram for VIP swag!",
+      bg: "#dbeafe",
+      accent: "#1d4ed8"
+    },
+    {
+      headline: "FREE KI ADVICE CHAHIYE?",
+      line1: "Follow @mr_devil_aking",
+      line2: "on Insta — 100% Desi Vibes!",
+      bg: "#fce7f3",
+      accent: "#be185d"
+    }
+  ];
+
+  const devilPosterMats = devilPosterConfigs.map((cfg) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = cfg.bg;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = cfg.accent;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(6, 6, 500, 244);
+
+    ctx.fillStyle = cfg.accent;
+    ctx.font = "bold 24px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(cfg.headline, 352, 62);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 25px system-ui, sans-serif";
+    ctx.fillText(cfg.line1, 352, 128);
+    ctx.font = "600 20px system-ui, sans-serif";
+    ctx.fillText(cfg.line2, 352, 174);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return { tex, ctx, canvas, cfg, mat: new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }) };
+  });
+
+  const devilImg = new Image();
+  devilImg.src = "./images/devil_aking.jpg";
+  devilImg.onload = () => {
+    devilPosterMats.forEach(({ tex, ctx, cfg }) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(22, 24, 172, 208, 14);
+      ctx.clip();
+      ctx.drawImage(devilImg, 22, 24, 172, 208);
+      ctx.restore();
+      ctx.strokeStyle = cfg.accent;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(22, 24, 172, 208);
+      tex.needsUpdate = true;
+    });
+  };
+
+  const devilPosterSpots: { x: number; y: number; z: number; rotY: number; matIdx: number }[] = [
+    // Inner Mohalla buildings
+    { x: -15.15, y: 2.3, z: -20.0, rotY: Math.PI / 2, matIdx: 0 }, // Sharma Kirana East wall
+    { x: 14.9, y: 2.5, z: -21.0, rotY: -Math.PI / 2, matIdx: 1 }, // Gupta Niwas West wall
+    { x: -13.4, y: 2.4, z: 18.0, rotY: Math.PI / 2, matIdx: 2 }, // Desi Dairy East wall
+    { x: 15.15, y: 2.4, z: 20.0, rotY: -Math.PI / 2, matIdx: 0 }, // Rangila Bazaar West wall
+    // Compound boundary walls along main galis
+    { x: 12.0, y: 1.15, z: -62.45, rotY: 0, matIdx: 1 },
+    { x: -12.0, y: 1.15, z: 62.45, rotY: Math.PI, matIdx: 2 },
+    { x: -62.45, y: 1.15, z: 12.0, rotY: Math.PI / 2, matIdx: 0 },
+    { x: 62.45, y: 1.15, z: -12.0, rotY: -Math.PI / 2, matIdx: 1 }
+  ];
+
+  const devilPosterGeo = new THREE.PlaneGeometry(3.2, 1.6);
+  devilPosterSpots.forEach((spot) => {
+    const mesh = new THREE.Mesh(devilPosterGeo, devilPosterMats[spot.matIdx].mat);
+    mesh.position.set(spot.x, spot.y, spot.z);
+    mesh.rotation.y = spot.rotY;
+    scene.add(mesh);
+  });
+
   // Load Static .glb Props (tracked in propsReady for the loading screen)
   const propLoader = new GLTFLoader();
   const propPromises: Promise<void>[] = [];

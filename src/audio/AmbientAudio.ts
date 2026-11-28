@@ -1,4 +1,4 @@
-export type SoundKey = "cow" | "cat" | "dog" | "goat" | "monkey" | "rooster" | "sabji_wala" | "fart";
+export type SoundKey = "cow" | "cat" | "dog" | "goat" | "monkey" | "rooster" | "sabji_wala" | "fart" | "yeah_boy";
 
 const SOUND_URLS: Record<SoundKey, string> = {
   cow: "./sounds/cow.ogg",
@@ -8,7 +8,8 @@ const SOUND_URLS: Record<SoundKey, string> = {
   monkey: "./sounds/monkey.ogg",
   rooster: "./sounds/rooster.ogg",
   sabji_wala: "./sounds/sabji_wala.mpeg",
-  fart: "./sounds/fart.mp3"
+  fart: "./sounds/fart.mp3",
+  yeah_boy: "./sounds/yeah_boy.mp3"
 };
 const AMBIENCE_URL = "./sounds/ambience.mp3";
 const AMBIENCE_GAIN = 0.14;

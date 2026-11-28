@@ -1290,7 +1290,8 @@ export class NpcManager {
       monkey: 0,
       rooster: 0,
       sabji_wala: 0,
-      fart: 0
+      fart: 0,
+      yeah_boy: 0
     };
     const HEAR_RADIUS = 7.5;
 
@@ -1473,12 +1474,18 @@ export class NpcManager {
     // Animate fighting arms & label projection (only when player is within POPUP_RANGE)
     this.fighters.forEach((f, idx) => {
       f.rightArm.rotation.x = -Math.abs(Math.sin(tSec * 6 + idx)) * 1.4;
-      if (playerPos.distanceTo(f.basePos) > POPUP_RANGE) {
+      const fDist = playerPos.distanceTo(f.basePos);
+      if (fDist < 8.5) {
+        const fVol = Math.pow(1 - fDist / 8.5, 1.5);
+        if (fVol > soundVols.yeah_boy) soundVols.yeah_boy = fVol;
+      }
+      if (fDist > POPUP_RANGE) {
         hideProjectedLabel(f.labelEl);
         return;
       }
       updateProjectedLabel(f.labelEl, f.basePos.x, f.basePos.y + 2.1, f.basePos.z, camera, viewWidth, viewHeight);
     });
+    audio.updateSound("yeah_boy", soundVols.yeah_boy, 4500);
 
     // Animate flying garbage arcs
     for (const p of this.projectiles) {
