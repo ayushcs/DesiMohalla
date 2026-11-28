@@ -1291,7 +1291,9 @@ export class NpcManager {
       rooster: 0,
       sabji_wala: 0,
       fart: 0,
-      yeah_boy: 0
+      yeah_boy: 0,
+      police_beat: 0,
+      couple_run: 0
     };
     const HEAR_RADIUS = 7.5;
 
@@ -1405,6 +1407,9 @@ export class NpcManager {
         else if (npc.kind === "monkey" && vol > soundVols.monkey) soundVols.monkey = vol;
         else if (npc.kind === "rooster" && vol > soundVols.rooster) soundVols.rooster = vol;
         else if (npc.kind === "vendor" && vol > soundVols.sabji_wala) soundVols.sabji_wala = vol;
+        else if ((npc.kind === "chase_couple" || npc.kind === "chase_police") && vol > soundVols.couple_run) {
+          soundVols.couple_run = vol;
+        }
       }
 
       // Solid body push-out (prevents walking inside animals or cart)
@@ -1445,6 +1450,7 @@ export class NpcManager {
     audio.updateSound("monkey", soundVols.monkey, 3000);
     audio.updateSound("rooster", soundVols.rooster, 4500);
     audio.updateSound("sabji_wala", soundVols.sabji_wala, 4000);
+    audio.updateSound("couple_run", soundVols.couple_run, 4200);
 
     // 2. Update Neighbour Garbage Fight
     this.fightTimer += dt;
@@ -1539,12 +1545,19 @@ export class NpcManager {
         npc.rightArm.rotation.x = -0.4 + Math.sin(tSec * 4.5) * 1.1;
       }
 
-      if (playerPos.distanceTo(npc.pos) > POPUP_RANGE) {
+      const nDist = playerPos.distanceTo(npc.pos);
+      if (npc.kind === "police_beat" && nDist < 8.5) {
+        const pVol = Math.pow(1 - nDist / 8.5, 1.5);
+        if (pVol > soundVols.police_beat) soundVols.police_beat = pVol;
+      }
+
+      if (nDist > POPUP_RANGE) {
         hideProjectedLabel(npc.labelEl);
         return;
       }
       updateProjectedLabel(npc.labelEl, npc.pos.x, npc.pos.y + 2.05, npc.pos.z, camera, viewWidth, viewHeight);
     });
+    audio.updateSound("police_beat", soundVols.police_beat, 4500);
 
     // 4. Check Animal Poop (Gobar) expiry & player slip!
     for (const p of this.poopPiles) {
